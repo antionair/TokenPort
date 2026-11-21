@@ -1,0 +1,18 @@
+{
+  "run": "runs/factbench/armB_fix_s1",
+  "pkm_scale": "residual",
+  "n_facts": 2000,
+  "hits_per_fact": 32,
+  "cells_total": 1048576,
+  "distinct_cells_hit": 108,
+  "cells_hit_by_1_fact": 6,
+  "cells_hit_by_ge10_facts": 82,
+  "top100_cell_share": 0.99984375,
+  "same_fact_jaccard_mean": 0.3728861111438739,
+  "same_fact_jaccard_median": 0.4222222222222222,
+  "cross_fact_jaccard_mean": 0.5380812917407171,
+  "cross_fact_jaccard_p95": 0.8823529411764706,
+  "random_baseline_jaccard": 3.0517578125e-05,
+  "facts_with_any_unique_cell": 5,
+  "mean_cells_per_fact": 32.0
+}
