@@ -18,6 +18,11 @@ def parse_args():
     p.add_argument("--train-tokens", type=int, required=True)
     p.add_argument("--n-values", type=int, default=0)
     p.add_argument("--pkm-dv", type=int, default=512)
+    p.add_argument("--pkm-scale", default="none", choices=["none", "residual"])
+    p.add_argument("--addr-mode", default="pkm", choices=["pkm", "ngram"])
+    p.add_argument("--ngram-k", type=int, default=4)
+    p.add_argument("--ngram-buckets", type=int, default=65536)
+    p.add_argument("--ngram-dv", type=int, default=512)
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--value-lr-mult", type=float, default=5.0)
     p.add_argument("--seed", type=int, default=1)
@@ -142,14 +147,17 @@ def main():
         d_model=args.d_model, layers=args.layers, heads=args.heads, ff_mult=args.ff_mult,
         max_seq_len=args.seq_len, n_values=args.n_values, pkm_layer=args.pkm_layer,
         pkm_heads=args.pkm_heads, top_k=args.top_k, d_query=args.d_query, pkm_dv=args.pkm_dv,
+        pkm_scale=args.pkm_scale, addr_mode=args.addr_mode,
+        ngram_k=args.ngram_k, ngram_buckets=args.ngram_buckets, ngram_dv=args.ngram_dv,
     )
     model = ScaleLanguageModel(cfg).to_device(device)
     counts = parameter_counts(model)
-    value_params = [model.pkm.values] if model.pkm is not None else []
+    use_sparse = model.pkm is not None and args.addr_mode == "pkm"
+    value_params = [model.pkm.values] if use_sparse else []
     value_ids = {id(p) for p in value_params}
     base_params = [p for p in model.parameters() if id(p) not in value_ids]
     optimizer = torch.optim.AdamW(base_params, lr=args.lr, weight_decay=0.1)
-    value_optimizer = SparseAdamW(model.pkm.values, lr=args.lr * args.value_lr_mult) if model.pkm is not None else None
+    value_optimizer = SparseAdamW(model.pkm.values, lr=args.lr * args.value_lr_mult) if use_sparse else None
     effective_tokens = args.micro_batch * args.seq_len * args.grad_accum
     steps = args.train_tokens // effective_tokens
     used = np.zeros(args.n_values, dtype=np.bool_) if args.n_values else None
@@ -177,9 +185,10 @@ def main():
                 with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
                     _, loss = model(x, y)
                 (loss / args.grad_accum).backward()
-                model.collect_value_gradients()
+                if use_sparse:
+                    model.collect_value_gradients()
                 train_loss += loss.item() / args.grad_accum
-                if model.pkm is not None:
+                if model.pkm is not None and args.addr_mode == "pkm":
                     flat = model.pkm.last_indices.flatten()
                     unique, value = entropy(flat)
                     used[flat.cpu().numpy()] = True
@@ -195,11 +204,13 @@ def main():
                        "val_loss": metrics, "val_ppl": math.exp(metrics),
                        "elapsed_sec": time.time() - started,
                        "tokens_per_sec": cursor / (time.time() - started)}
-                if model.pkm is not None:
+                if model.pkm is not None and args.addr_mode == "pkm":
                     row.update({"gate_mean": model.pkm.last_gate_mean,
                                 "cumulative_cell_usage": float(used.mean()),
                                 "batch_unique_cell_fraction": sum(batch_coverages) / len(batch_coverages),
                                 "batch_access_entropy_nats": sum(batch_entropies) / len(batch_entropies)})
+                elif model.pkm is not None:
+                    row.update({"gate_mean": model.pkm.last_gate_mean})
                 record(row)
         val = evaluate(model, eval_data, 32, args.micro_batch, args.seq_len, device)
         domain = evaluate(model, domain_data, 32, args.micro_batch, args.seq_len, device)
@@ -215,6 +226,10 @@ def main():
             record({"event": "fact_qa", **qa})
             (output / "qa_predictions.jsonl").write_text(
                 "\n".join(json.dumps(row) for row in predictions) + "\n", encoding="utf-8")
+        checkpoint_path = output / "checkpoint.pt"
+        torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, checkpoint_path)
+        record({"event": "checkpoint", "path": str(checkpoint_path),
+                "bytes": checkpoint_path.stat().st_size})
         (output / "args.json").write_text(json.dumps(args.__dict__, indent=2), encoding="utf-8")
 
 

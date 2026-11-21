@@ -1,10 +1,11 @@
 import math
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 
 class ProductKeyMemory(nn.Module):
-    def __init__(self, d_model, n_values=1_048_576, heads=4, top_k=8, d_query=64, value_dim=None, sparse_offload=False):
+    def __init__(self, d_model, n_values=1_048_576, heads=4, top_k=8, d_query=64, value_dim=None, sparse_offload=False, scale_mode="none"):
         super().__init__()
         if int(math.sqrt(n_values)) ** 2 != n_values:
             raise ValueError("n_values must be a perfect square")
@@ -32,6 +33,7 @@ class ProductKeyMemory(nn.Module):
         self.last_indices = None
         self.random_replace = False
         self.sparse_offload = sparse_offload
+        self.scale_mode = scale_mode
         self.last_selected = None
         self.last_selected_indices = None
 
@@ -68,6 +70,13 @@ class ProductKeyMemory(nn.Module):
         memory = torch.einsum("bhk,bhkd->bd", weights, selected) / self.heads
         memory = memory.reshape(*shape[:-1], self.value_dim)
         gate = torch.sigmoid(self.gate(h.reshape(shape)))
-        result = h.reshape(shape) + gate * self.output(memory)
+        out = self.output(memory)
+        if self.scale_mode == "residual":
+            # 把分支输出对齐到残差流的 RMS：layer_norm 只留方向，再按当前 token 的
+            # 残差 RMS 缩放。目的：让分支出生就被"听见"（详见 HAND_TABLE_FLOOR_REPORT.md）
+            hr = h.reshape(shape)
+            out = F.layer_norm(out, out.shape[-1:])
+            out = out * hr.pow(2).mean(dim=-1, keepdim=True).sqrt()
+        result = h.reshape(shape) + gate * out
         self.last_gate_mean = gate.detach().mean().item()
         return result

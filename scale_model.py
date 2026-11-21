@@ -5,6 +5,7 @@ from torch import nn
 import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 from pkm import ProductKeyMemory
+from ngram_memory import NGramMemory
 
 
 @dataclass
@@ -21,6 +22,11 @@ class ScaleConfig:
     top_k: int = 8
     d_query: int = 64
     pkm_dv: int = 512
+    pkm_scale: str = "none"
+    addr_mode: str = "pkm"
+    ngram_k: int = 4
+    ngram_buckets: int = 65536
+    ngram_dv: int = 512
     dropout: float = 0.0
 
 
@@ -90,10 +96,16 @@ class ScaleLanguageModel(nn.Module):
         self.tokens = nn.Embedding(cfg.vocab_size, cfg.d_model)
         self.positions = nn.Embedding(cfg.max_seq_len, cfg.d_model)
         self.blocks = nn.ModuleList(ScaleBlock(cfg) for _ in range(cfg.layers))
-        self.pkm = ProductKeyMemory(cfg.d_model, cfg.n_values, cfg.pkm_heads, cfg.top_k,
-                                    cfg.d_query, cfg.pkm_dv, sparse_offload=True) if cfg.n_values else None
-        if self.pkm is not None:
+        if cfg.addr_mode == "ngram":
+            self.pkm = NGramMemory(cfg.d_model, n_buckets=cfg.ngram_buckets,
+                                   k=cfg.ngram_k, d_v=cfg.ngram_dv)
+        elif cfg.n_values:
+            self.pkm = ProductKeyMemory(cfg.d_model, cfg.n_values, cfg.pkm_heads, cfg.top_k,
+                                        cfg.d_query, cfg.pkm_dv, sparse_offload=True,
+                                        scale_mode=cfg.pkm_scale)
             self.pkm.values.requires_grad_(False)
+        else:
+            self.pkm = None
         self.value_grad_batches = []
         self.norm = nn.LayerNorm(cfg.d_model)
         self.lm_head = nn.Linear(cfg.d_model, cfg.vocab_size, bias=False)
@@ -113,7 +125,9 @@ class ScaleLanguageModel(nn.Module):
         self.blocks.to(device)
         self.norm.to(device)
         self.lm_head.to(device)
-        if self.pkm is not None:
+        if self.pkm is not None and self.cfg.addr_mode == "ngram":
+            self.pkm.to(device)
+        elif self.pkm is not None:
             self.pkm.query.to(device)
             self.pkm.query_norm.to(device)
             self.pkm.keys1 = nn.Parameter(self.pkm.keys1.to(device))
@@ -147,7 +161,7 @@ class ScaleLanguageModel(nn.Module):
         for i, block in enumerate(self.blocks, 1):
             x = checkpoint(block, x, use_reentrant=False) if torch.is_grad_enabled() else block(x)
             if self.pkm is not None and i == self.cfg.pkm_layer and not self.disable_pkm:
-                x = self.pkm(x)
+                x = self.pkm(x, tokens) if self.cfg.addr_mode == "ngram" else self.pkm(x)
         return self.norm(x)
 
     def loss(self, hidden, targets, chunk_size=4096):
