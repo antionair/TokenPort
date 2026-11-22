@@ -1,0 +1,17 @@
+{
+  "arm": "B",
+  "layer": 17,
+  "steps": 1,
+  "acc_before": 0.0,
+  "acc_after": 0.0,
+  "acc_after_ablate": 0.0,
+  "rows_rms_before": 0.019998442381620407,
+  "rows_rms_after": 0.019998442381620407,
+  "log": [
+    {
+      "step": 1,
+      "loss": 12.669245719909668,
+      "acc": 0.0
+    }
+  ]
+}
