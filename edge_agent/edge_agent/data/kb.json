@@ -1,0 +1,1096 @@
+{
+ "commands": [
+  {
+   "platform": "powershell",
+   "name": "Get-ChildItem",
+   "aliases": [
+    "gci",
+    "ls",
+    "dir"
+   ],
+   "syntax": "Get-ChildItem [-Path <string[]>] [-Recurse] [-Force] [-Filter <string>]",
+   "desc": "列出目录内容（文件/子目录）",
+   "examples": [
+    "Get-ChildItem C:\\Users",
+    "Get-ChildItem -Recurse -Filter *.log",
+    "Get-ChildItem -Force  # 含隐藏文件"
+   ],
+   "notes": "Windows 上 ls/dir 是别名；-Recurse 递归，-Force 显示隐藏项"
+  },
+  {
+   "platform": "powershell",
+   "name": "Set-Location",
+   "aliases": [
+    "cd",
+    "chdir",
+    "sl"
+   ],
+   "syntax": "Set-Location [-Path] <string>",
+   "desc": "切换当前目录",
+   "examples": [
+    "Set-Location C:\\Windows",
+    "cd ..",
+    "cd ~"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-Content",
+   "aliases": [
+    "gc",
+    "cat",
+    "type"
+   ],
+   "syntax": "Get-Content [-Path] <string[]> [-Tail <int>] [-Wait] [-Raw]",
+   "desc": "读取文件内容",
+   "examples": [
+    "Get-Content app.log -Tail 50",
+    "Get-Content data.json -Raw | ConvertFrom-Json"
+   ],
+   "notes": "-Tail 看最后 N 行；-Wait 持续跟踪（类似 tail -f）",
+   "keywords": [
+    "查看日志",
+    "看日志",
+    "读文件",
+    "tail",
+    "最后几行"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Set-Content",
+   "aliases": [
+    "sc"
+   ],
+   "syntax": "Set-Content [-Path] <string[]> [-Value] <Object[]> [-Encoding <string>]",
+   "desc": "写入文件（覆盖）",
+   "examples": [
+    "Set-Content out.txt 'hello' -Encoding utf8"
+   ],
+   "notes": "注意编码：PowerShell 5 默认 UTF-16LE，建议显式 -Encoding utf8"
+  },
+  {
+   "platform": "powershell",
+   "name": "Add-Content",
+   "aliases": [
+    "ac"
+   ],
+   "syntax": "Add-Content [-Path] <string[]> [-Value] <Object[]>",
+   "desc": "追加内容到文件",
+   "examples": [
+    "Add-Content log.txt 'new line'"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Copy-Item",
+   "aliases": [
+    "cp",
+    "copy",
+    "cpi"
+   ],
+   "syntax": "Copy-Item [-Path] <string[]> [-Destination] <string> [-Recurse] [-Force]",
+   "desc": "复制文件/目录",
+   "examples": [
+    "Copy-Item a.txt b.txt",
+    "Copy-Item src -Destination dst -Recurse"
+   ],
+   "notes": "-Recurse 复制目录时必须加",
+   "keywords": [
+    "复制",
+    "拷贝",
+    "copy"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Move-Item",
+   "aliases": [
+    "mv",
+    "move",
+    "mi"
+   ],
+   "syntax": "Move-Item [-Path] <string[]> [-Destination] <string> [-Force]",
+   "desc": "移动/重命名",
+   "examples": [
+    "Move-Item old.txt new.txt",
+    "Move-Item C:\\a C:\\b"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Remove-Item",
+   "aliases": [
+    "rm",
+    "del",
+    "erase",
+    "ri"
+   ],
+   "syntax": "Remove-Item [-Path] <string[]> [-Recurse] [-Force]",
+   "desc": "删除文件/目录",
+   "examples": [
+    "Remove-Item temp.log",
+    "Remove-Item C:\\old -Recurse -Force"
+   ],
+   "notes": "删目录必须 -Recurse；-Force 强制只读",
+   "keywords": [
+    "删除",
+    "删掉",
+    "清理"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "New-Item",
+   "aliases": [
+    "ni"
+   ],
+   "syntax": "New-Item [-Path] <string[]> [-ItemType <string>] [-Value <Object>] [-Force]",
+   "desc": "新建文件/目录",
+   "examples": [
+    "New-Item -ItemType Directory C:\\newdir",
+    "New-Item -ItemType File a.txt"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Test-Path",
+   "aliases": [],
+   "syntax": "Test-Path [-Path] <string[]>",
+   "desc": "检查路径是否存在（返回布尔）",
+   "examples": [
+    "if (Test-Path C:\\x) { 'exists' }"
+   ],
+   "notes": "脚本里判断文件存在用这个"
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-Process",
+   "aliases": [
+    "gps",
+    "ps"
+   ],
+   "syntax": "Get-Process [[-Name] <string[]>] [-Id <int[]>]",
+   "desc": "列出进程",
+   "examples": [
+    "Get-Process",
+    "Get-Process -Name chrome",
+    "Get-Process | Sort-Object CPU -Descending | Select-Object -First 10"
+   ],
+   "notes": "",
+   "keywords": [
+    "进程",
+    "cpu占用",
+    "内存占用",
+    "process",
+    "占资源"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Stop-Process",
+   "aliases": [
+    "kill",
+    "spps"
+   ],
+   "syntax": "Stop-Process [-Id] <int[]> [-Force] | [-Name] <string[]>",
+   "desc": "结束进程",
+   "examples": [
+    "Stop-Process -Name notepad",
+    "Stop-Process -Id 1234 -Force"
+   ],
+   "notes": "",
+   "keywords": [
+    "结束进程",
+    "杀进程",
+    "卡死",
+    "结束任务",
+    "关掉",
+    "杀掉",
+    "强杀",
+    "结束",
+    "杀了"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Start-Process",
+   "aliases": [
+    "start",
+    "saps"
+   ],
+   "syntax": "Start-Process [-FilePath] <string> [-ArgumentList <string[]>] [-Verb RunAs] [-Wait]",
+   "desc": "启动进程（可提权）",
+   "examples": [
+    "Start-Process notepad",
+    "Start-Process powershell -Verb RunAs  # 以管理员运行",
+    "Start-Process cmd -ArgumentList '/c dir' -Wait"
+   ],
+   "notes": "",
+   "keywords": [
+    "管理员",
+    "提权",
+    "以管理员运行",
+    "runas"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-Service",
+   "aliases": [
+    "gsv"
+   ],
+   "syntax": "Get-Service [[-Name] <string[]>] [-DisplayName <string>]",
+   "desc": "列出服务",
+   "examples": [
+    "Get-Service",
+    "Get-Service -Name Spooler",
+    "Get-Service | Where-Object Status -eq Running"
+   ],
+   "notes": "",
+   "keywords": [
+    "服务",
+    "service"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Start-Service",
+   "aliases": [
+    "sasv"
+   ],
+   "syntax": "Start-Service [-Name] <string[]>",
+   "desc": "启动服务",
+   "examples": [
+    "Start-Service Spooler"
+   ],
+   "notes": "需要管理员权限"
+  },
+  {
+   "platform": "powershell",
+   "name": "Stop-Service",
+   "aliases": [
+    "spsv"
+   ],
+   "syntax": "Stop-Service [-Name] <string[]> [-Force]",
+   "desc": "停止服务",
+   "examples": [
+    "Stop-Service Spooler -Force"
+   ],
+   "notes": "需要管理员权限"
+  },
+  {
+   "platform": "powershell",
+   "name": "Restart-Service",
+   "aliases": [],
+   "syntax": "Restart-Service [-Name] <string[]> [-Force]",
+   "desc": "重启服务",
+   "examples": [
+    "Restart-Service Spooler"
+   ],
+   "notes": "",
+   "keywords": [
+    "重启服务"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-Command",
+   "aliases": [
+    "gcm"
+   ],
+   "syntax": "Get-Command [[-Name] <string[]>] [-All]",
+   "desc": "查找命令/别名/函数来源",
+   "examples": [
+    "Get-Command ls",
+    "Get-Command python | Select-Object Source"
+   ],
+   "notes": "排查 '命令到底来自哪' 时用"
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-Help",
+   "aliases": [
+    "help",
+    "man"
+   ],
+   "syntax": "Get-Help <string> [-Examples] [-Full]",
+   "desc": "查看命令帮助",
+   "examples": [
+    "Get-Help Get-ChildItem -Examples"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-EventLog",
+   "aliases": [],
+   "syntax": "Get-EventLog -LogName <string> [-Newest <int>] [-EntryType <string>]",
+   "desc": "读事件日志（旧方式）",
+   "examples": [
+    "Get-EventLog -LogName Application -Newest 20 -EntryType Error"
+   ],
+   "notes": "新版用 Get-WinEvent"
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-WinEvent",
+   "aliases": [],
+   "syntax": "Get-WinEvent [-LogName <string>] [-MaxEvents <int>] [-FilterXPath <string>]",
+   "desc": "读事件日志",
+   "examples": [
+    "Get-WinEvent -LogName System -MaxEvents 20",
+    "Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2}"
+   ],
+   "notes": "Level=2 是错误，3 是警告"
+  },
+  {
+   "platform": "powershell",
+   "name": "Select-String",
+   "aliases": [
+    "sls"
+   ],
+   "syntax": "Select-String [-Pattern] <string[]> [-Path] <string[]> [-SimpleMatch] [-CaseSensitive]",
+   "desc": "在文件/文本里搜索（类似 grep）",
+   "examples": [
+    "Select-String -Pattern 'ERROR' -Path *.log",
+    "Get-Content a.txt | Select-String 'foo'"
+   ],
+   "notes": "",
+   "keywords": [
+    "搜索",
+    "查找",
+    "grep",
+    "包含"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Where-Object",
+   "aliases": [
+    "where",
+    "?"
+   ],
+   "syntax": "<collection> | Where-Object { <condition> } 或 -Property -eq <value>",
+   "desc": "过滤对象",
+   "examples": [
+    "Get-Process | Where-Object { $_.CPU -gt 100 }",
+    "Get-Service | ? Status -eq Running"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "ForEach-Object",
+   "aliases": [
+    "foreach",
+    "%"
+   ],
+   "syntax": "<collection> | ForEach-Object { <scriptblock> }",
+   "desc": "对每个对象执行",
+   "examples": [
+    "1..3 | ForEach-Object { $_ * 2 }",
+    "Get-ChildItem | % { $_.Name }"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Sort-Object",
+   "aliases": [
+    "sort"
+   ],
+   "syntax": "<collection> | Sort-Object [-Property <string[]>] [-Descending] [-Unique]",
+   "desc": "排序",
+   "examples": [
+    "Get-Process | Sort-Object CPU -Descending"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Measure-Object",
+   "aliases": [
+    "measure"
+   ],
+   "syntax": "<collection> | Measure-Object [-Property <string>] [-Sum] [-Average] [-Maximum]",
+   "desc": "统计",
+   "examples": [
+    "Get-ChildItem | Measure-Object Length -Sum"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Invoke-WebRequest",
+   "aliases": [
+    "iwr",
+    "curl",
+    "wget"
+   ],
+   "syntax": "Invoke-WebRequest [-Uri] <uri> [-OutFile <string>] [-UseBasicParsing]",
+   "desc": "HTTP 请求/下载",
+   "examples": [
+    "Invoke-WebRequest https://example.com -OutFile a.html"
+   ],
+   "notes": "PowerShell 5.1 上 curl 是别名，参数和真 curl 不同",
+   "keywords": [
+    "下载",
+    "http",
+    "请求",
+    "curl"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Invoke-RestMethod",
+   "aliases": [
+    "irm"
+   ],
+   "syntax": "Invoke-RestMethod [-Uri] <uri> [-Method <string>] [-Body <Object>]",
+   "desc": "HTTP + 自动解析 JSON",
+   "examples": [
+    "Invoke-RestMethod https://api.github.com"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-NetTCPConnection",
+   "aliases": [],
+   "syntax": "Get-NetTCPConnection [-LocalPort <int>] [-State <string>]",
+   "desc": "查 TCP 连接/端口占用（Win8+）",
+   "examples": [
+    "Get-NetTCPConnection -LocalPort 8080 -State Listen",
+    "Get-NetTCPConnection -State Established"
+   ],
+   "notes": "配合 Get-Process -Id 定位占用进程",
+   "keywords": [
+    "端口",
+    "占用",
+    "监听",
+    "连接",
+    "port",
+    "listen",
+    "谁在用"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-Process -Id",
+   "aliases": [],
+   "syntax": "Get-NetTCPConnection -LocalPort 8080 | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Get-Process -Id $_ }",
+   "desc": "由端口找进程",
+   "examples": [
+    "(Get-NetTCPConnection -LocalPort 8080).OwningProcess"
+   ],
+   "notes": "排 '端口被占用' 的标准做法"
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-ComputerInfo",
+   "aliases": [],
+   "syntax": "Get-ComputerInfo [-Property <string[]>]",
+   "desc": "系统信息（较慢）",
+   "examples": [
+    "Get-ComputerInfo -Property OsName,OsVersion,CsProcessors"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-Volume",
+   "aliases": [],
+   "syntax": "Get-Volume [-DriveLetter <char>]",
+   "desc": "磁盘/分区",
+   "examples": [
+    "Get-Volume",
+    "Get-Volume -DriveLetter C"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Get-ChildItem Env:",
+   "aliases": [],
+   "syntax": "Get-ChildItem Env: | Where-Object Name -like 'PATH*'",
+   "desc": "环境变量",
+   "examples": [
+    "$env:PATH",
+    "Get-ChildItem Env: | ? Name -like 'JAVA*'"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "powershell",
+   "name": "Set-ExecutionPolicy",
+   "aliases": [],
+   "syntax": "Set-ExecutionPolicy [-ExecutionPolicy] <string> [-Scope <string>]",
+   "desc": "脚本执行策略",
+   "examples": [
+    "Set-ExecutionPolicy RemoteSigned -Scope CurrentUser"
+   ],
+   "notes": "报 '无法加载脚本，因为在此系统上禁止运行脚本' 时用它",
+   "keywords": [
+    "禁止运行脚本",
+    "执行策略",
+    "无法加载",
+    "policy",
+    "ps1"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "dir",
+   "aliases": [],
+   "syntax": "dir [<drive>:][<path>] [/a[[:]attributes]] [/s] [/b]",
+   "desc": "列目录",
+   "examples": [
+    "dir",
+    "dir /a /s",
+    "dir /b *.txt"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "cmd",
+   "name": "cd",
+   "aliases": [
+    "chdir"
+   ],
+   "syntax": "cd [/d] [<path>]",
+   "desc": "切换目录（/d 跨盘）",
+   "examples": [
+    "cd /d D:\\project"
+   ],
+   "notes": "跨盘必须 /d"
+  },
+  {
+   "platform": "cmd",
+   "name": "copy",
+   "aliases": [],
+   "syntax": "copy <source> <destination> [/y]",
+   "desc": "复制文件",
+   "examples": [
+    "copy a.txt b.txt /y"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "cmd",
+   "name": "xcopy",
+   "aliases": [],
+   "syntax": "xcopy <source> <destination> [/s] [/e] [/i] [/y]",
+   "desc": "复制目录（老工具）",
+   "examples": [
+    "xcopy src dst /s /e /i /y"
+   ],
+   "notes": "",
+   "keywords": [
+    "递归复制",
+    "复制目录"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "robocopy",
+   "aliases": [],
+   "syntax": "robocopy <source> <destination> [/mir] [/e] [/z] [/r:n] [/w:n]",
+   "desc": "健壮复制",
+   "examples": [
+    "robocopy C:\\src D:\\dst /e /z /r:2 /w:1"
+   ],
+   "notes": "镜像用 /mir（会删目标多余文件，慎用）",
+   "keywords": [
+    "递归复制",
+    "镜像",
+    "备份",
+    "复制目录",
+    "同步"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "del",
+   "aliases": [
+    "erase"
+   ],
+   "syntax": "del [/q] [/f] [/s] <filename>",
+   "desc": "删除文件",
+   "examples": [
+    "del /q *.tmp",
+    "del /s /q C:\\temp\\*"
+   ],
+   "notes": "",
+   "keywords": [
+    "删除文件",
+    "删掉"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "rmdir",
+   "aliases": [
+    "rd"
+   ],
+   "syntax": "rmdir [/s] [/q] <directory>",
+   "desc": "删除目录（/s 递归）",
+   "examples": [
+    "rmdir /s /q C:\\temp"
+   ],
+   "notes": "",
+   "keywords": [
+    "删除目录",
+    "删文件夹"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "tasklist",
+   "aliases": [],
+   "syntax": "tasklist [/v] [/fi <filter>] [/fo <format>]",
+   "desc": "列进程",
+   "examples": [
+    "tasklist",
+    "tasklist /fi \"imagename eq chrome.exe\"",
+    "tasklist /v /fo csv"
+   ],
+   "notes": "",
+   "keywords": [
+    "进程列表",
+    "看进程",
+    "进程",
+    "pid"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "taskkill",
+   "aliases": [],
+   "syntax": "taskkill [/pid <pid> | /im <imagename>] [/f] [/t]",
+   "desc": "结束进程",
+   "examples": [
+    "taskkill /pid 1234 /f",
+    "taskkill /im notepad.exe /f",
+    "taskkill /im node.exe /t /f"
+   ],
+   "notes": "/t 连带子进程",
+   "keywords": [
+    "结束进程",
+    "杀进程",
+    "卡死",
+    "结束任务",
+    "关掉",
+    "杀掉",
+    "强杀",
+    "结束",
+    "杀了"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "netstat",
+   "aliases": [],
+   "syntax": "netstat -ano | findstr :<port>",
+   "desc": "查端口占用",
+   "examples": [
+    "netstat -ano | findstr :8080",
+    "netstat -ano | findstr LISTENING"
+   ],
+   "notes": "-o 显示 PID，再 tasklist /fi \"pid eq <pid>\"",
+   "keywords": [
+    "端口",
+    "占用",
+    "连接",
+    "监听",
+    "pid"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "sc",
+   "aliases": [],
+   "syntax": "sc query <service> | sc start <service> | sc stop <service> | sc qc <service>",
+   "desc": "服务控制",
+   "examples": [
+    "sc query Spooler",
+    "sc qc Spooler",
+    "sc stop Spooler"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "cmd",
+   "name": "chkdsk",
+   "aliases": [],
+   "syntax": "chkdsk [<volume>:] [/f] [/r]",
+   "desc": "磁盘检查",
+   "examples": [
+    "chkdsk C: /f"
+   ],
+   "notes": "需管理员；/f 修复，/r 找坏道",
+   "keywords": [
+    "磁盘",
+    "磁盘检查",
+    "坏道"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "sfc",
+   "aliases": [],
+   "syntax": "sfc /scannow",
+   "desc": "系统文件检查修复",
+   "examples": [
+    "sfc /scannow"
+   ],
+   "notes": "管理员运行；损坏时配合 DISM /Online /Cleanup-Image /RestoreHealth",
+   "keywords": [
+    "系统文件",
+    "修复",
+    "scannow"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "ipconfig",
+   "aliases": [],
+   "syntax": "ipconfig [/all] [/flushdns] [/release] [/renew]",
+   "desc": "网络配置",
+   "examples": [
+    "ipconfig /all",
+    "ipconfig /flushdns"
+   ],
+   "notes": "",
+   "keywords": [
+    "网络配置",
+    "dns",
+    "刷新dns",
+    "ip地址",
+    "网卡"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "ping",
+   "aliases": [],
+   "syntax": "ping [-n <count>] [-t] <host>",
+   "desc": "连通性测试",
+   "examples": [
+    "ping -n 4 8.8.8.8",
+    "ping -t example.com"
+   ],
+   "notes": "",
+   "keywords": [
+    "ping",
+    "连通",
+    "网络通不通"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "name": "tracert",
+   "aliases": [],
+   "syntax": "tracert [-d] <host>",
+   "desc": "路由跟踪",
+   "examples": [
+    "tracert -d example.com"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "cmd",
+   "name": "powershell",
+   "aliases": [],
+   "syntax": "powershell -Command \"<command>\" | powershell -File <script.ps1>",
+   "desc": "从 cmd 调 PowerShell",
+   "examples": [
+    "powershell -Command \"Get-Date\"",
+    "powershell -ExecutionPolicy Bypass -File run.ps1"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "python",
+   "name": "python -m venv",
+   "aliases": [],
+   "syntax": "python -m venv <dir>",
+   "desc": "创建虚拟环境",
+   "examples": [
+    "python -m venv .venv",
+    "\\.venv\\Scripts\\activate  # Windows",
+    "source .venv/bin/activate  # Linux/Mac"
+   ],
+   "notes": "",
+   "keywords": [
+    "虚拟环境",
+    "venv",
+    "环境隔离"
+   ]
+  },
+  {
+   "platform": "python",
+   "name": "pip install",
+   "aliases": [],
+   "syntax": "pip install <pkg>[==<ver>] [-r requirements.txt] [--proxy <url>]",
+   "desc": "安装包",
+   "examples": [
+    "pip install requests",
+    "pip install -r requirements.txt",
+    "pip install torch==2.4.0"
+   ],
+   "notes": "",
+   "keywords": [
+    "安装包",
+    "装库",
+    "pip",
+    "依赖"
+   ]
+  },
+  {
+   "platform": "python",
+   "name": "pip list",
+   "aliases": [],
+   "syntax": "pip list [--outdated]",
+   "desc": "列出已安装包",
+   "examples": [
+    "pip list --outdated"
+   ],
+   "notes": "",
+   "keywords": [
+    "已安装",
+    "依赖列表",
+    "版本"
+   ]
+  },
+  {
+   "platform": "python",
+   "name": "python -c",
+   "aliases": [],
+   "syntax": "python -c \"<code>\"",
+   "desc": "执行一行代码",
+   "examples": [
+    "python -c \"import sys; print(sys.version)\""
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "python",
+   "name": "python -m http.server",
+   "aliases": [],
+   "syntax": "python -m http.server <port>",
+   "desc": "起一个静态文件服务器",
+   "examples": [
+    "python -m http.server 8000"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "python",
+   "name": "python -m json.tool",
+   "aliases": [],
+   "syntax": "python -m json.tool <file>",
+   "desc": "校验/格式化 JSON",
+   "examples": [
+    "python -m json.tool data.json"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "python",
+   "name": "python -m py_compile",
+   "aliases": [],
+   "syntax": "python -m py_compile <file>",
+   "desc": "语法检查",
+   "examples": [
+    "python -m py_compile app.py"
+   ],
+   "notes": ""
+  },
+  {
+   "platform": "python",
+   "name": "python -m pytest",
+   "aliases": [],
+   "syntax": "python -m pytest [-k <expr>] [-x] [--tb=short]",
+   "desc": "跑测试",
+   "examples": [
+    "python -m pytest -x --tb=short",
+    "python -m pytest -k test_login"
+   ],
+   "notes": "",
+   "keywords": [
+    "测试",
+    "pytest",
+    "单测"
+   ]
+  },
+  {
+   "platform": "python",
+   "name": "traceback",
+   "aliases": [],
+   "syntax": "import traceback; traceback.print_exc()",
+   "desc": "打印完整异常栈",
+   "examples": [
+    "try: ... except Exception: import traceback; traceback.print_exc()"
+   ],
+   "notes": "必须在 except 块里调用",
+   "keywords": [
+    "报错",
+    "异常栈",
+    "traceback",
+    "堆栈"
+   ]
+  },
+  {
+   "platform": "python",
+   "name": "sys.path",
+   "aliases": [],
+   "syntax": "import sys; sys.path.append(<path>)",
+   "desc": "临时加模块搜索路径",
+   "examples": [
+    "sys.path.insert(0, './lib')"
+   ],
+   "notes": "更稳的是设 PYTHONPATH 或装包",
+   "keywords": [
+    "模块路径",
+    "import 失败",
+    "找不到模块"
+   ]
+  },
+  {
+   "platform": "python",
+   "name": "encoding",
+   "aliases": [],
+   "syntax": "open(<file>, encoding='utf-8')",
+   "desc": "文件编码",
+   "examples": [
+    "open('a.txt', encoding='utf-8', errors='replace')"
+   ],
+   "notes": "Windows 默认 cp936/GBK，跨平台务必显式 utf-8",
+   "keywords": [
+    "编码",
+    "乱码",
+    "gbk",
+    "utf-8",
+    "unicode"
+   ]
+  }
+ ],
+ "troubleshooting": [
+  {
+   "platform": "powershell",
+   "symptom": "无法加载文件，因为在此系统上禁止运行脚本",
+   "cause": "执行策略限制",
+   "fix": [
+    "Set-ExecutionPolicy RemoteSigned -Scope CurrentUser",
+    "或运行单次：powershell -ExecutionPolicy Bypass -File script.ps1"
+   ],
+   "keywords": [
+    "禁止运行脚本",
+    "执行策略",
+    "无法加载",
+    "脚本"
+   ]
+  },
+  {
+   "platform": "powershell",
+   "symptom": "The term 'xxx' is not recognized",
+   "cause": "命令不存在 / PATH 未包含 / 拼写",
+   "fix": [
+    "Get-Command xxx -All  # 看是否存在",
+    "$env:PATH -split ';'  # 看 PATH",
+    "用绝对路径跑一次确认"
+   ],
+   "keywords": [
+    "不是内部或外部命令",
+    "not recognized",
+    "命令找不到"
+   ]
+  },
+  {
+   "platform": "cmd",
+   "symptom": "端口被占用 bind failed EADDRINUSE",
+   "cause": "已有进程占用端口",
+   "fix": [
+    "netstat -ano | findstr :<port>",
+    "tasklist /fi \"pid eq <pid>\"",
+    "taskkill /pid <pid> /f"
+   ],
+   "keywords": [
+    "端口",
+    "占用",
+    "address already in use",
+    "eaddrinuse"
+   ]
+  },
+  {
+   "platform": "python",
+   "symptom": "ModuleNotFoundError: No module named 'xxx'",
+   "cause": "未安装 / 装到了别的解释器 / venv 没激活",
+   "fix": [
+    "python -c \"import sys; print(sys.executable)\"",
+    "python -m pip install xxx",
+    "确认 venv 已激活"
+   ],
+   "keywords": [
+    "modulenotfound",
+    "找不到模块",
+    "no module"
+   ]
+  },
+  {
+   "platform": "python",
+   "symptom": "UnicodeDecodeError: 'gbk' codec can't decode",
+   "cause": "Windows 默认用 GBK 读文件",
+   "fix": [
+    "open(path, encoding='utf-8')",
+    "或 errors='replace' 先跑通再定位坏字节",
+    "设置 PYTHONUTF8=1"
+   ],
+   "keywords": [
+    "乱码",
+    "编码",
+    "gbk",
+    "unicodedecodeerror"
+   ]
+  },
+  {
+   "platform": "python",
+   "symptom": "pip 安装很慢 / 超时",
+   "cause": "默认源在国外",
+   "fix": [
+    "pip install -i https://pypi.tuna.tsinghua.edu.cn/simple <pkg>",
+    "或配置 pip.ini 永久镜像"
+   ],
+   "keywords": [
+    "pip 慢",
+    "超时",
+    "镜像",
+    "下载慢",
+    "装包",
+    "太慢",
+    "安装慢"
+   ]
+  },
+  {
+   "platform": "windows",
+   "symptom": "系统文件损坏 / 蓝屏后异常",
+   "cause": "系统文件缺失",
+   "fix": [
+    "sfc /scannow",
+    "DISM /Online /Cleanup-Image /RestoreHealth",
+    "重启后再查事件日志"
+   ],
+   "keywords": [
+    "蓝屏",
+    "系统损坏",
+    "sfc",
+    "dism"
+   ]
+  }
+ ]
+}
