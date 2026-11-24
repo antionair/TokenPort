@@ -8,7 +8,7 @@ import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
 ROOT = Path("/home/antionair/pkm_experiment")
-SRC = ROOT / "data/psdocs/ps_cmdlets.json"
+SRC = ROOT / "data/psdocs/all_commands.json"
 
 def main():
     ap = argparse.ArgumentParser()

@@ -6,7 +6,7 @@ from transformers import AutoTokenizer, AutoModelForCausalLM
 from qwen_tp import TPInjector
 
 ROOT = Path("/home/antionair/pkm_experiment")
-SRC = ROOT / "data/psdocs/ps_cmdlets.json"
+SRC = ROOT / "data/psdocs/all_commands.json"
 TABLE = ROOT / "data/cmd_tp.pt"
 rng = random.Random(7)
 

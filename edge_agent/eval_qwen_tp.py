@@ -36,7 +36,7 @@ def main():
                          "§ Stop-Process § 怎么结束进程",
                          "§ Get-Service § 怎么看有哪些服务"]
     for q in qs:
-        m = re.search(r"§\s*([A-Za-z][A-Za-z0-9\-]+)\s*§", q)
+        m = re.search(r"§\s*([A-Za-z][A-Za-z0-9.\-_]*)\s*§", q)
         name = m.group(1) if m else None
         ci = name2ci.get(name)
         prompt = f"问: {q}\n答: "
