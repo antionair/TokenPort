@@ -1,0 +1,128 @@
+字库（TP）接入 llama.cpp 改造说明 v1
+=====================================
+目标：让 llama.cpp 加载一个 .tp 表文件，在指定层把"表行"注入残差流，
+使模型逐字输出表里的精确内容（命令语法等），而不是靠参数记忆。
+已经在 PyTorch 版验证：挂表 → 逐字精确；消融（gain=0）→ 胡言乱语。
+
+================================================================
+一、整体结构
+================================================================
+
+  模型：Qwen3.5-0.8B 转出的 GGUF（普通转换，无需改权重）
+  表  ：commands.tp（246MB，mmap 读取，不占额外内存）
+  推理：llama.cpp 在第 L 层（当前 L=20）对"当前 token"注入一行向量
+
+  每次解码一个 token 时的流程：
+    1. 从 prompt 里解析出 § NAME § 标记 → 得到命令名 name
+    2. answer_pos = 已经生成的答案 token 数（从 0 开始）
+    3. row = TP.lookup(name, answer_pos)       // 查表，可能 MISS
+    4. 在第 L 层：h += gain * LN(row) * rms(h)  // 残差注入
+    5. answer_pos += 1（仅当成功注入或处于答案区）
+
+================================================================
+二、.tp 文件格式（小端，逐字节）
+================================================================
+
+  偏移 0：header，36 字节
+    struct {
+      char   magic[4];   // "TP01"
+      uint32 version;    // 1
+      uint64 n_rows;     // 行数（119459）
+      uint32 d_model;    // 1024
+      uint32 dtype;      // 0 = fp16（当前）, 1 = fp32
+      int32  layer;      // 注入层（20，0-based）
+      uint64 n_index;    // 索引条目数（= n_rows）
+    }
+  偏移 36：index，n_index × 12 字节，按 key 升序
+    struct { uint64 key; uint32 row_id; }
+  偏移 36 + 12*n_index：rows，n_rows × d_model × sizeof(dtype)
+    行向量已单位化（L2=1）
+
+  key 计算（必须与 Python 参考实现一致）：
+    fnv1a64(s):  h = 0xCBF29CE484222325
+                 for each byte b in s: h ^= b; h = (h * 0x100000001B3) mod 2^64
+    key = (fnv1a64(name) * 1000003 + answer_pos) mod 2^64
+    name 用 UTF-8，大小写保持原样（如 "Get-ChildItem"）
+
+================================================================
+三、注入公式
+================================================================
+
+  记 h = 第 L 层输出在"当前 token"位置的隐向量（d_model 维，fp32）
+     row = 查表得到的行（fp16 → fp32）
+     g   = gain（命令行参数，默认 10.0；PyTorch 里 = sigmoid(log_gate)*scale ≈ 0.33*30）
+
+  LN(v) = (v - mean(v)) / sqrt(var(v) + 1e-5)        // 无仿射参数
+  rms   = sqrt(mean(h^2))
+  h'    = h + g * LN(row) * rms
+
+  注意：只在"答案区"注入；prompt 解析不到 § NAME § 时不注入。
+  MISS（表里没有这个名字/位置）时也不注入。
+
+================================================================
+四、llama.cpp 改动点
+================================================================
+
+1) 加载表（建议放 llama-model.cpp 的模型加载路径）
+   - 新增 mmap 读 .tp 的类 TPTable { header 解析 + 指针 }
+   - 提供 lookup(name, pos) -> const float*（12 字节二分查找，log2(119459)≈17 次）
+   - 表指针常驻，无需复制到显存
+
+2) 图构建（建议 llama-graph.cpp）
+   - 只在"单 token 解码"（n_tokens == 1）时注入：
+       在 L 层残差 add 之后，cur = ggml_add(ctx0, cur, delta_row);
+       delta_row 是形状 (n_embd, 1) 的张量，由 host 侧用 ggml_set_f32 填好
+   - 多 token 的 prefill 不做注入（第一句的最后一个 token 可用单独的 1-token eval 补上）
+
+3) 参数
+   --tp-table <path>     .tp 文件路径（必填才启用）
+   --tp-gain  <float>    注入强度，默认 10.0（0 = 消融对照）
+   --tp-layer <int>      覆盖文件头里的 layer（可选）
+
+4) 名字解析
+   - 在 prompt（或 chat template 展开后的文本）里正则匹配：§\s*([A-Za-z][A-Za-z0-9._\-]*)\s*§
+   - 取第一个匹配为 name；answer_pos 从"答: "之后开始计数
+   - 若 prompt 不含该标记，功能整体关闭（不注入）
+
+================================================================
+五、验收测试
+================================================================
+
+1) 正常路径（应该逐字输出表内语法）：
+   llama-cli -m qwen35-08b.gguf --tp-table commands.tp \
+     -p "问: § Get-ChildItem § 怎么列出目录内容
+答: " -n 80
+   期望输出开头：Get-ChildItem\n    [[-Path] <string[]>] ...
+
+2) 消融对照（应恢复成胡言乱语/复读）：
+   同上，加 --tp-gain 0
+
+3) 表命中检查（不需要模型）：
+   python3 tp_runtime.py data/commands.tp
+   期望：Get-ChildItem[0] -> row (1024,) |r|=1.0；nope[0] -> MISS
+
+4) 三类命令都要过：
+   § robocopy §（CMD）、§ Get-Service §（PowerShell）、§ json.dumps §（Python）
+
+================================================================
+六、参考实现（Python，逐行等价于 C++ 需要做的）
+================================================================
+
+  见同目录 tp_runtime.py：
+    - fnv1a64 / key_of：键的计算
+    - TPFile.__init__：格式解析（36 字节头 + 12 字节索引 + fp16 行）
+    - TPFile.lookup：二分查找 + 取行
+
+  注入的 PyTorch 版在 qwen_tp.py（TPInjector.__call__），
+  其公式即第三节，g = sigmoid(log_gate) * scale。
+
+================================================================
+七、已知限制
+================================================================
+
+  - 当前表是按 (命令名, 答案内位置) 存的：一行一个 token 方向；
+    因此一旦开始注入，模型会逐字输出表内容（这是设计目标）。
+  - prefill 阶段不注入；只影响生成阶段。
+  - 名字解析依赖 prompt 里的 § NAME § 标记（由外部预处理或用户输入提供）。
+  - 若要做"实体+属性"级别（一个实体多个属性），键里再加属性 id 即可，
+    格式不变（key 计算改成 fnv1a64(name)*1000003 + attr_id*4096 + pos 之类）。
