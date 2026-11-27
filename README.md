@@ -314,6 +314,16 @@ QA 桶因基座零样本闭卷全体为零，「字库存知识」需 few-shot �
 | summarize_*.py / plot_gap.py | 实验结果汇总与绘图 |
 | verify_data_split.py | 训练/验证数据不重叠校验 |
 | runs/ | 各实验原始日志 |
+| TP_DATA_SPEC.md | TP 数据规范 v1（事实 JSONL 格式/规范化/键/确定性校验） |
+| facts_from_kb.py / fetch_facts.py | 命令知识库 → facts.jsonl / Wikidata SPARQL 拉取 |
+| build_tp_codebook.py | 码本字库构造（TP01 格式，行=codebook[token]，与 CP 无关；seed 42 可复现） |
+| data/facts/ | 1036 条命令事实 + manifest（sha256 固化）+ 码本字库 manifest |
+| run_lunar64.sh / run_cp_tab.sh | cmd_cp 预训练链路：基座 38M tokens → 挂表 20M tokens（断点续训） |
+| build_tbl_cp.py | 窗口哈希键表构造（旧 ngram 方案，行=基座 embedding 方向） |
+| gen_cp.py | ScaleLanguageModel 贪心生成（验证 CP 说话能力） |
+| gen_cmd_corpus.py / crawl_*.py / gen_py_kb.py | 命令语料与知识库采集生成 |
+| edge_agent/ | 边缘 agent（检索+改写+读表生成，<4GB 内存预算） |
+| edge_pkg/ | 字库包（commands.tp + llama.cpp 改造说明 + 参考读取器） |
 
 ## 关键账速查
 

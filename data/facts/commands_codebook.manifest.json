@@ -1,0 +1,10 @@
+{
+ "file": "commands_codebook.tp",
+ "rows": 139060,
+ "d_code": 512,
+ "dtype": "fp16",
+ "index": 139060,
+ "seed": 42,
+ "sha256": "9ec299b86cc5face61177d5aaebed270131a2826705c8f98270cb9e3e6d6f23e",
+ "size_bytes": 144066196
+}
