@@ -8,6 +8,7 @@ import time
 import unicodedata
 import numpy as np
 import torch
+import torch.nn.functional as F
 from scale_model import ScaleConfig, ScaleLanguageModel, SparseAdamW, parameter_counts
 
 
@@ -23,6 +24,20 @@ def parse_args():
     p.add_argument("--ngram-k", type=int, default=4)
     p.add_argument("--ngram-buckets", type=int, default=65536)
     p.add_argument("--ngram-dv", type=int, default=512)
+    p.add_argument("--ngram-scale", default="residual", choices=["none", "residual"])
+    p.add_argument("--ngram-direct", action="store_true")
+    p.add_argument("--ngram-row-gate", action="store_true")
+    p.add_argument("--save-every", type=int, default=500)
+    p.add_argument("--resume", action="store_true")
+    p.add_argument("--contrastive-weight", type=float, default=0.0)
+    p.add_argument("--ledger", default="")
+    p.add_argument("--ngram-init", default="")
+    p.add_argument("--ngram-freeze", action="store_true")
+    p.add_argument("--freeze-emb", action="store_true")
+    p.add_argument("--init-from", default="")
+    p.add_argument("--ngram-gain", type=float, default=1.0)
+    p.add_argument("--ngram-key-mode", default="window")
+    p.add_argument("--ngram-freq", default="")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--value-lr-mult", type=float, default=5.0)
     p.add_argument("--seed", type=int, default=1)
@@ -149,9 +164,31 @@ def main():
         pkm_heads=args.pkm_heads, top_k=args.top_k, d_query=args.d_query, pkm_dv=args.pkm_dv,
         pkm_scale=args.pkm_scale, addr_mode=args.addr_mode,
         ngram_k=args.ngram_k, ngram_buckets=args.ngram_buckets, ngram_dv=args.ngram_dv,
+        ngram_scale=args.ngram_scale, ngram_direct=args.ngram_direct,
+        ngram_init=args.ngram_init, ngram_freeze=args.ngram_freeze, freeze_emb=args.freeze_emb,
+        ngram_gain=args.ngram_gain, ngram_key_mode=args.ngram_key_mode, ngram_freq=args.ngram_freq,
+        ngram_row_gate=args.ngram_row_gate,
     )
     model = ScaleLanguageModel(cfg).to_device(device)
+    if args.init_from:
+        _sd = torch.load(Path(args.init_from) / "checkpoint.pt", map_location="cpu", weights_only=True)
+        _cur = model.state_dict()
+        _sd = {k: v for k, v in _sd.items() if k in _cur and v.shape == _cur[k].shape}
+        _missing, _unexpected = model.load_state_dict(_sd, strict=False)
+        print(f"init from {args.init_from}: loaded={len(_sd)} missing={len(_missing)} unexpected={len(_unexpected)}", flush=True)
     counts = parameter_counts(model)
+    city_tok = None
+    if args.contrastive_weight > 0 and args.ledger:
+        from transformers import AutoTokenizer
+        _tok = AutoTokenizer.from_pretrained("gpt2", local_files_only=True)
+        _led = json.loads(Path(args.ledger).read_text())
+        ids = set()
+        for f in _led["facts"]:
+            t = _tok(f["city"], add_special_tokens=False)["input_ids"]
+            if t:
+                ids.add(t[0])
+        city_tok = torch.tensor(sorted(ids), device=device, dtype=torch.long)
+        print(f"contrastive: {len(city_tok)} city first-tokens", flush=True)
     use_sparse = model.pkm is not None and args.addr_mode == "pkm"
     value_params = [model.pkm.values] if use_sparse else []
     value_ids = {id(p) for p in value_params}
@@ -160,6 +197,16 @@ def main():
     value_optimizer = SparseAdamW(model.pkm.values, lr=args.lr * args.value_lr_mult) if use_sparse else None
     effective_tokens = args.micro_batch * args.seq_len * args.grad_accum
     steps = args.train_tokens // effective_tokens
+    start_step = 0
+    resume_path = output / "ckpt_step.pt"
+    if args.resume and resume_path.exists():
+        sd = torch.load(resume_path, map_location="cpu", weights_only=False)
+        model.load_state_dict(sd["model"], strict=True)
+        try:
+            optimizer.load_state_dict(sd["optimizer"])
+        except Exception as e:
+            print("optimizer state load failed:", e, flush=True)
+        start_step = int(sd["step"])
     used = np.zeros(args.n_values, dtype=np.bool_) if args.n_values else None
     cursor = 0
     started = time.time()
@@ -174,7 +221,7 @@ def main():
                 "train_tokens": args.train_tokens, "steps": steps,
                 "micro_batch": args.micro_batch, "grad_accum": args.grad_accum,
                 "effective_batch_tokens": effective_tokens, **counts})
-        for step in range(1, steps + 1):
+        for step in range(start_step + 1, steps + 1):
             model.train()
             optimizer.zero_grad(set_to_none=True)
             batch_coverages = []
@@ -183,7 +230,21 @@ def main():
             for _ in range(args.grad_accum):
                 x, y, cursor = next_batch(train_data, cursor, args.micro_batch, args.seq_len, device)
                 with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
-                    _, loss = model(x, y)
+                    hidden, loss = model(x, y)
+                if city_tok is not None:
+                    tgt_all = x[:, 1:].reshape(-1)
+                    mask = torch.isin(tgt_all, city_tok)
+                    if mask.any():
+                        hs = hidden[:, :-1].reshape(-1, hidden.shape[-1])[mask]
+                        ls = model.lm_head(hs).float()
+                        tgt = tgt_all[mask]
+                        neg = city_tok[torch.randint(0, len(city_tok), (tgt.numel(),), device=device)]
+                        same = neg == tgt
+                        if same.any():
+                            neg = torch.where(same, (neg + 1) % 50257, neg)
+                        ar = torch.arange(tgt.numel(), device=device)
+                        margin = ls[ar, tgt] - ls[ar, neg]
+                        loss = loss + args.contrastive_weight * (-F.logsigmoid(margin).mean())
                 (loss / args.grad_accum).backward()
                 if use_sparse:
                     model.collect_value_gradients()
@@ -198,6 +259,9 @@ def main():
             if value_optimizer is not None:
                 model.apply_value_gradients(value_optimizer)
             optimizer.step()
+            if step % args.save_every == 0:
+                torch.save({"model": {k: v.detach().cpu() for k, v in model.state_dict().items()},
+                            "optimizer": optimizer.state_dict(), "step": step}, resume_path)
             if step == 1 or step % args.log_every == 0 or step == steps:
                 metrics = evaluate(model, eval_data, args.eval_batches, args.micro_batch, args.seq_len, device)
                 row = {"event": "eval", "step": step, "train_loss": train_loss,

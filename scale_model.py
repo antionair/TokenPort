@@ -27,6 +27,15 @@ class ScaleConfig:
     ngram_k: int = 4
     ngram_buckets: int = 65536
     ngram_dv: int = 512
+    ngram_scale: str = "residual"
+    ngram_direct: bool = False
+    ngram_row_gate: bool = False
+    ngram_init: str = ""
+    ngram_freeze: bool = False
+    freeze_emb: bool = False
+    ngram_gain: float = 1.0
+    ngram_key_mode: str = "window"
+    ngram_freq: str = ""
     dropout: float = 0.0
 
 
@@ -98,7 +107,10 @@ class ScaleLanguageModel(nn.Module):
         self.blocks = nn.ModuleList(ScaleBlock(cfg) for _ in range(cfg.layers))
         if cfg.addr_mode == "ngram":
             self.pkm = NGramMemory(cfg.d_model, n_buckets=cfg.ngram_buckets,
-                                   k=cfg.ngram_k, d_v=cfg.ngram_dv)
+                                   k=cfg.ngram_k, d_v=cfg.ngram_dv,
+                                   scale_mode=cfg.ngram_scale, direct=cfg.ngram_direct, row_gate=cfg.ngram_row_gate,
+                                   init_path=cfg.ngram_init, freeze=cfg.ngram_freeze, gain=cfg.ngram_gain,
+                                   key_mode=cfg.ngram_key_mode, freq_path=cfg.ngram_freq)
         elif cfg.n_values:
             self.pkm = ProductKeyMemory(cfg.d_model, cfg.n_values, cfg.pkm_heads, cfg.top_k,
                                         cfg.d_query, cfg.pkm_dv, sparse_offload=True,
@@ -110,6 +122,8 @@ class ScaleLanguageModel(nn.Module):
         self.norm = nn.LayerNorm(cfg.d_model)
         self.lm_head = nn.Linear(cfg.d_model, cfg.vocab_size, bias=False)
         self.lm_head.weight = self.tokens.weight
+        if cfg.freeze_emb:
+            self.tokens.weight.requires_grad_(False)
         self.apply(self.init_weights)
         self.disable_pkm = False
 
