@@ -38,6 +38,11 @@ def parse_args():
     p.add_argument("--ngram-gain", type=float, default=1.0)
     p.add_argument("--ngram-key-mode", default="window")
     p.add_argument("--ngram-freq", default="")
+    p.add_argument("--tp-table", default="", help="TP01 码本字库路径（空=不启用）")
+    p.add_argument("--tp-gain", type=float, default=10.0)
+    p.add_argument("--tp-gate-init", type=float, default=-2.0)
+    p.add_argument("--tp-hard-on", action="store_true", help="答案位常注，门不参与训练")
+    p.add_argument("--facts", default="", help="label->fact_id 映射源（facts.jsonl；空=按 data-dir 推导）")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--value-lr-mult", type=float, default=5.0)
     p.add_argument("--seed", type=int, default=1)
@@ -61,6 +66,67 @@ def parse_args():
 
 def load_tokens(path):
     return np.memmap(path, dtype=np.uint32, mode="r")
+
+
+class ImplantRows:
+    """ledger + facts.jsonl -> 每批 (B,T) 的 TP01 行号（-1=不注入）。
+
+    答案第 i 个 token（全局位置 p+i）由位置 p+i-1 预测，故行号注在 p+i-1。
+    """
+
+    def __init__(self, ledger_path, facts_path, table):
+        led = json.loads(Path(ledger_path).read_text(encoding="utf-8"))
+        label2fid = {}
+        for line in Path(facts_path).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                f = json.loads(line)
+                label2fid.setdefault(f["entity"]["label"], f["fact_id"])
+        self.starts = np.asarray(led["implant_answer_pos"], dtype=np.int64)
+        lens = np.asarray(led["implant_answer_len"], dtype=np.int64)
+        self.rids, miss, total, nofid = [], 0, 0, 0
+        for name, n in zip(led["implant_owners"], lens):
+            fid = label2fid.get(name)
+            if fid is None:
+                nofid += 1
+                self.rids.append(None)
+                continue
+            r = table.batch_row_ids(fid, np.arange(int(n)))
+            self.rids.append(r)
+            miss += int((r < 0).sum())
+            total += len(r)
+        self.order = np.argsort(self.starts)
+        self.lens = np.asarray([len(r) if r is not None else 0 for r in self.rids], dtype=np.int64)
+        print(f"[tp01] implants={len(self.rids)} rows={total} miss={miss} no_fact_id={nofid}", flush=True)
+
+    def batch(self, cursor, micro_batch, seq_len):
+        width = micro_batch * (seq_len + 1)
+        lo, hi = cursor, cursor + width
+        rows = np.full((micro_batch, seq_len), -1, dtype=np.int64)
+        s = self.starts[self.order]
+        cand = self.order[(s < hi) & (s + self.lens[self.order] > lo + 1)]
+        for j in cand:
+            rids = self.rids[j]
+            if rids is None:
+                continue
+            p = int(self.starts[j])
+            for i in range(len(rids)):
+                src = p + i - 1
+                if src < lo or src >= hi:
+                    continue
+                b, col = divmod(src - lo, seq_len + 1)
+                if col < seq_len:
+                    rows[b, col] = rids[i]
+        return rows
+
+
+def resolve_facts_path(args):
+    if args.facts:
+        return Path(args.facts)
+    for cand in (Path(args.data_dir) / "facts" / "facts.jsonl",
+                 Path(args.data_dir) / ".." / "facts" / "facts.jsonl"):
+        if cand.exists():
+            return cand
+    raise SystemExit("找不到 facts.jsonl（用 --facts 指定）")
 
 
 def next_batch(data, cursor, micro_batch, seq_len, device):
@@ -168,8 +234,15 @@ def main():
         ngram_init=args.ngram_init, ngram_freeze=args.ngram_freeze, freeze_emb=args.freeze_emb,
         ngram_gain=args.ngram_gain, ngram_key_mode=args.ngram_key_mode, ngram_freq=args.ngram_freq,
         ngram_row_gate=args.ngram_row_gate,
+        tp_table=args.tp_table, tp_gain=args.tp_gain,
+        tp_gate_init=args.tp_gate_init, tp_hard_on=args.tp_hard_on,
     )
     model = ScaleLanguageModel(cfg).to_device(device)
+    implant_rows = None
+    if args.tp_table:
+        ledger = Path(args.ledger) if args.ledger else Path(args.data_dir) / "ledger.json"
+        implant_rows = ImplantRows(ledger, resolve_facts_path(args), model.tp.table)
+        print(f"[tp01] table rows={model.tp.table.n_rows} layer(cfg)={args.pkm_layer} gain={args.tp_gain}", flush=True)
     if args.init_from:
         _sd = torch.load(Path(args.init_from) / "checkpoint.pt", map_location="cpu", weights_only=True)
         _cur = model.state_dict()
@@ -228,9 +301,14 @@ def main():
             batch_entropies = []
             train_loss = 0.0
             for _ in range(args.grad_accum):
+                batch_start = cursor
                 x, y, cursor = next_batch(train_data, cursor, args.micro_batch, args.seq_len, device)
+                tp_rows = None
+                if implant_rows is not None:
+                    tp_rows = torch.from_numpy(
+                        implant_rows.batch(batch_start, args.micro_batch, args.seq_len)).to(device)
                 with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
-                    hidden, loss = model(x, y)
+                    hidden, loss = model(x, y, tp_rows)
                 if city_tok is not None:
                     tgt_all = x[:, 1:].reshape(-1)
                     mask = torch.isin(tgt_all, city_tok)
@@ -275,6 +353,9 @@ def main():
                                 "batch_access_entropy_nats": sum(batch_entropies) / len(batch_entropies)})
                 elif model.pkm is not None:
                     row.update({"gate_mean": model.pkm.last_gate_mean})
+                if model.tp is not None:
+                    row.update({"tp_gate": model.tp.gate_value(),
+                                "tp_row_frac": model.tp.last_row_frac})
                 record(row)
         val = evaluate(model, eval_data, 32, args.micro_batch, args.seq_len, device)
         domain = evaluate(model, domain_data, 32, args.micro_batch, args.seq_len, device)

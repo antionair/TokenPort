@@ -6,6 +6,7 @@ import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 from pkm import ProductKeyMemory
 from ngram_memory import NGramMemory
+from tp01_memory import TP01Memory
 
 
 @dataclass
@@ -36,6 +37,10 @@ class ScaleConfig:
     ngram_gain: float = 1.0
     ngram_key_mode: str = "window"
     ngram_freq: str = ""
+    tp_table: str = ""
+    tp_gain: float = 10.0
+    tp_gate_init: float = -2.0
+    tp_hard_on: bool = False
     dropout: float = 0.0
 
 
@@ -118,6 +123,8 @@ class ScaleLanguageModel(nn.Module):
             self.pkm.values.requires_grad_(False)
         else:
             self.pkm = None
+        self.tp = TP01Memory(cfg.d_model, cfg.tp_table, gain=cfg.tp_gain,
+                             gate_init=cfg.tp_gate_init, hard_on=cfg.tp_hard_on) if cfg.tp_table else None
         self.value_grad_batches = []
         self.norm = nn.LayerNorm(cfg.d_model)
         self.lm_head = nn.Linear(cfg.d_model, cfg.vocab_size, bias=False)
@@ -150,6 +157,8 @@ class ScaleLanguageModel(nn.Module):
             self.pkm.gate.to(device)
             self.pkm.values = nn.Parameter(self.pkm.values.cpu())
             self.pkm.values.requires_grad_(False)
+        if self.tp is not None and self.tp.log_gate is not None:
+            self.tp.log_gate.to(device)
         return self
 
     def collect_value_gradients(self):
@@ -168,7 +177,7 @@ class ScaleLanguageModel(nn.Module):
         optimizer.step(indices, gradients)
         self.value_grad_batches.clear()
 
-    def hidden(self, tokens):
+    def hidden(self, tokens, tp_rows=None):
         b, t = tokens.shape
         pos = torch.arange(t, device=tokens.device)
         x = self.tokens(tokens) + self.positions(pos)[None]
@@ -176,6 +185,8 @@ class ScaleLanguageModel(nn.Module):
             x = checkpoint(block, x, use_reentrant=False) if torch.is_grad_enabled() else block(x)
             if self.pkm is not None and i == self.cfg.pkm_layer and not self.disable_pkm:
                 x = self.pkm(x, tokens) if self.cfg.addr_mode == "ngram" else self.pkm(x)
+            if self.tp is not None and i == self.cfg.pkm_layer and not self.disable_pkm and tp_rows is not None:
+                x = self.tp(x, tp_rows)
         return self.norm(x)
 
     def loss(self, hidden, targets, chunk_size=4096):
@@ -187,8 +198,8 @@ class ScaleLanguageModel(nn.Module):
             total = total + F.cross_entropy(self.lm_head(rows), labels, reduction="sum")
         return total / count
 
-    def forward(self, tokens, targets=None):
-        hidden = self.hidden(tokens)
+    def forward(self, tokens, targets=None, tp_rows=None):
+        hidden = self.hidden(tokens, tp_rows)
         return hidden, self.loss(hidden, targets) if targets is not None else None
 
     @torch.no_grad()

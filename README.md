@@ -319,6 +319,12 @@ QA 桶因基座零样本闭卷全体为零，「字库存知识」需 few-shot �
 | build_tp_codebook.py | 码本字库构造（TP01 格式，行=codebook[token]，与 CP 无关；seed 42 可复现） |
 | data/facts/ | 1036 条命令事实 + manifest（sha256 固化）+ 码本字库 manifest |
 | run_lunar64.sh / run_cp_tab.sh | cmd_cp 预训练链路：基座 38M tokens → 挂表 20M tokens（断点续训） |
+| run_cp_tp01.sh | TP01 码本字库从第 0 步带表训练（TP 数据规范 v1 §7） |
+| run_cp_tp01h.sh | v2：答案位常注（--tp-hard-on）+ 76M tokens |
+| tp01_memory.py | TP01 字库读取+注入模块（mmap 查表、可训练门、冻结随机行） |
+| probe_tp_read.py | 读表强度探针（teacher-force 金标答案，带表 vs gain=0 的 logprob 差） |
+| accept_cp_tp01.sh | 生成验收（PS/CMD/Python × 带表/消融） |
+| TP01_READ_REPORT.md | TP01 带表训练实验报告（v1/v2/旧tab/base 四臂对照） |
 | build_tbl_cp.py | 窗口哈希键表构造（旧 ngram 方案，行=基座 embedding 方向） |
 | gen_cp.py | ScaleLanguageModel 贪心生成（验证 CP 说话能力） |
 | gen_cmd_corpus.py / crawl_*.py / gen_py_kb.py | 命令语料与知识库采集生成 |
