@@ -495,6 +495,7 @@ TP01_READ_REPORT.md。
 | verify_data_split.py | 训练/验证数据不重叠校验 |
 | runs/ | 各实验原始日志 |
 | TP_DATA_SPEC.md | TP 数据规范 v1（事实 JSONL 格式/规范化/键/确定性校验） |
+| TP02_SPEC.md | TP02 可伸缩行格式（700GB 级：TOKEN 2B 行 + VEC8/VEC2/VEC16 区、分区域头、冲突冗余方案） |
 | facts_from_kb.py / fetch_facts.py | 命令知识库 → facts.jsonl / Wikidata SPARQL 拉取 |
 | build_tp_codebook.py | 码本字库构造（TP01 格式，行=codebook[token]，与 CP 无关；seed 42 可复现） |
 | data/facts/ | 1036 条命令事实 + manifest（sha256 固化）+ 码本字库 manifest |
