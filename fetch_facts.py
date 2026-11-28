@@ -4,7 +4,7 @@ from pathlib import Path
 
 OUT = Path("/home/antionair/pkm_experiment/data/facts")
 SPARQL = "https://query.wikidata.org/sparql"
-UA = {"User-Agent": "memex/0.1 (research; contact: local)", "Accept": "application/sparql-results+json"}
+UA = {"User-Agent": "tokenport/0.1 (research; contact: local)", "Accept": "application/sparql-results+json"}
 
 # 属性白名单：pid -> (name, attr_id)
 ATTRS = {
