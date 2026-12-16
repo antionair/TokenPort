@@ -53,9 +53,9 @@ class ProductKeyMemory(nn.Module):
         scores, candidate = flat_scores.topk(self.top_k, dim=-1)
         indices = candidate_indices.flatten(2).gather(-1, candidate)
         weights = scores.softmax(dim=-1)
-        self.last_indices = indices.detach()
         if self.random_replace:
             indices = torch.randint_like(indices, self.n_values)
+        self.last_indices = indices.detach()
         if self.sparse_offload:
             cpu_indices = indices.detach().cpu()
             selected = self.values[cpu_indices].to(indices.device)
