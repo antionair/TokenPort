@@ -74,16 +74,19 @@ def main():
             continue
         ids = tokenizer(row["text"], add_special_tokens=False)["input_ids"]
         ids.append(tokenizer.eos_token_id)
+        start = writer.size
         writer.append(ids)
         docs[target_name] += 1
-        if target_name == "non_domain" and len(candidates) < 1000:
+        # The shard may retain a prefix, but QA candidates require the full document including EOS.
+        complete = writer.size - start == len(ids)
+        if target_name == "non_domain" and complete and len(candidates) < 1000:
             lowered = row["text"].lower()
             if any(marker in lowered for marker in [" born ", " founded ", " capital ", " population ", " author ", " discover", " invented ", " president ", " located "]):
                 candidates.append({
                     "shard": args.shard_index,
                     "document_id": row.get("id", ""),
                     "domain": domain_name,
-                    "part_token_start": writer.size - len(ids),
+                    "part_token_start": start,
                     "part_token_end": writer.size,
                     "text": row["text"][:1200].replace("\r", " ").replace("\n", " "),
                 })
