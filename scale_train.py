@@ -61,7 +61,19 @@ def parse_args():
     p.add_argument("--qa-file", default="")
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--device", default="cuda")
+    p.add_argument("--pkm-values-device", default="cpu",
+                   help="值表驻留设备：cpu=复现作者 20GB 卡妥协；cuda=值表全驻显存")
+    p.add_argument("--ckpt-skip-values", action="store_true",
+                   help="checkpoint 不存值表（值表很大时必开，resume 时值表由初始化重建）")
     return p.parse_args()
+
+
+def state_dict_for_save(model, skip_values=False):
+    """值表可大到几十 GB，存盘耗时且吃内存；需要时跳过（resume 会用初始化重建表）。"""
+    sd = model.state_dict()
+    if skip_values and model.pkm is not None:
+        sd = {k: v for k, v in sd.items() if k != "pkm.values"}
+    return {k: v.detach().cpu() for k, v in sd.items()}
 
 
 def load_tokens(path):
@@ -236,6 +248,7 @@ def main():
         ngram_row_gate=args.ngram_row_gate,
         tp_table=args.tp_table, tp_gain=args.tp_gain,
         tp_gate_init=args.tp_gate_init, tp_hard_on=args.tp_hard_on,
+        pkm_values_device=args.pkm_values_device,
     )
     model = ScaleLanguageModel(cfg).to_device(device)
     implant_rows = None
@@ -271,15 +284,33 @@ def main():
     effective_tokens = args.micro_batch * args.seq_len * args.grad_accum
     steps = args.train_tokens // effective_tokens
     start_step = 0
+    values_reinitialized = False
+    resume_format_version = None
     resume_path = output / "ckpt_step.pt"
     if args.resume and resume_path.exists():
         sd = torch.load(resume_path, map_location="cpu", weights_only=False)
-        model.load_state_dict(sd["model"], strict=True)
+        resume_format_version = int(sd.get("format_version", 1))
+        missing, unexpected = model.load_state_dict(sd["model"], strict=False)
+        if unexpected:
+            raise RuntimeError(f"checkpoint 包含意外参数: {unexpected}")
+        hard_missing = [k for k in missing if k != "pkm.values"]
+        if hard_missing:
+            raise RuntimeError(f"checkpoint 缺少非值表参数: {hard_missing}")
+        if "pkm.values" in missing:
+            if not args.ckpt_skip_values:
+                raise RuntimeError(
+                    "checkpoint 缺少值表 pkm.values，但未开启 --ckpt-skip-values；"
+                    "拒绝静默重建值表（确需重建请显式加 --ckpt-skip-values）")
+            values_reinitialized = True
+            print("[resume][WARNING] checkpoint 未存值表，值表将按当前初始化重建，"
+                  "这不是训练过的那张表（--ckpt-skip-values）", flush=True)
         try:
             optimizer.load_state_dict(sd["optimizer"])
         except Exception as e:
             print("optimizer state load failed:", e, flush=True)
         start_step = int(sd["step"])
+    elif args.resume:
+        print(f"[resume][WARNING] 未找到 {resume_path}，将从 step 0 重新开始", flush=True)
     used = np.zeros(args.n_values, dtype=np.bool_) if args.n_values else None
     cursor = 0
     started = time.time()
@@ -293,7 +324,9 @@ def main():
                 "value_lr_rule": "value_lr = main_lr * value_lr_mult",
                 "train_tokens": args.train_tokens, "steps": steps,
                 "micro_batch": args.micro_batch, "grad_accum": args.grad_accum,
-                "effective_batch_tokens": effective_tokens, **counts})
+                "effective_batch_tokens": effective_tokens,
+                "values_reinitialized": values_reinitialized,
+                "resume_format_version": resume_format_version, **counts})
         for step in range(start_step + 1, steps + 1):
             model.train()
             optimizer.zero_grad(set_to_none=True)
@@ -338,8 +371,10 @@ def main():
                 model.apply_value_gradients(value_optimizer)
             optimizer.step()
             if step % args.save_every == 0:
-                torch.save({"model": {k: v.detach().cpu() for k, v in model.state_dict().items()},
-                            "optimizer": optimizer.state_dict(), "step": step}, resume_path)
+                torch.save({"model": state_dict_for_save(model, args.ckpt_skip_values),
+                            "optimizer": optimizer.state_dict(), "step": step,
+                            "format_version": 2,
+                            "ckpt_skip_values": bool(args.ckpt_skip_values)}, resume_path)
             if step == 1 or step % args.log_every == 0 or step == steps:
                 metrics = evaluate(model, eval_data, args.eval_batches, args.micro_batch, args.seq_len, device)
                 row = {"event": "eval", "step": step, "train_loss": train_loss,
@@ -363,7 +398,8 @@ def main():
         record({"event": "final", "val_loss": val, "val_ppl": math.exp(val),
                 "domain_loss": domain, "domain_ppl": math.exp(domain),
                 "elapsed_sec": elapsed, "tokens_per_sec": args.train_tokens / elapsed,
-                "peak_gpu_memory_bytes": torch.cuda.max_memory_allocated(device),
+                "peak_gpu_memory_bytes": (torch.cuda.max_memory_allocated(device)
+                                          if device.type == "cuda" and torch.cuda.is_available() else 0),
                 "cpu_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024})
         if args.qa_file:
             qa = evaluate_qa(model, args.qa_file, device)
@@ -372,9 +408,11 @@ def main():
             (output / "qa_predictions.jsonl").write_text(
                 "\n".join(json.dumps(row) for row in predictions) + "\n", encoding="utf-8")
         checkpoint_path = output / "checkpoint.pt"
-        torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, checkpoint_path)
+        torch.save(state_dict_for_save(model, args.ckpt_skip_values), checkpoint_path)
         record({"event": "checkpoint", "path": str(checkpoint_path),
-                "bytes": checkpoint_path.stat().st_size})
+                "bytes": checkpoint_path.stat().st_size,
+                "format_version": 2,
+                "ckpt_skip_values": bool(args.ckpt_skip_values)})
         (output / "args.json").write_text(json.dumps(args.__dict__, indent=2), encoding="utf-8")
 
 

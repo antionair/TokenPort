@@ -42,6 +42,8 @@ class ScaleConfig:
     tp_gate_init: float = -2.0
     tp_hard_on: bool = False
     dropout: float = 0.0
+    # 值表驻留设备："cpu" 复现作者的 20GB 卡妥协；"cuda" 让值表随模型进显存。
+    pkm_values_device: str = "cpu"
 
 
 class ScaleBlock(nn.Module):
@@ -83,10 +85,11 @@ class SparseAdamW:
 
     @torch.no_grad()
     def step(self, indices, gradients):
-        indices = indices.reshape(-1)
-        gradients = gradients.reshape(-1, gradients.shape[-1]).float().cpu()
+        dev = self.values.device
+        indices = indices.reshape(-1).to(dev)
+        gradients = gradients.reshape(-1, gradients.shape[-1]).float().to(dev)
         unique, inverse = indices.unique(return_inverse=True)
-        summed = torch.zeros(len(unique), gradients.shape[1])
+        summed = torch.zeros(len(unique), gradients.shape[1], device=dev, dtype=gradients.dtype)
         summed.index_add_(0, inverse, gradients)
         counts = torch.bincount(inverse, minlength=len(unique)).unsqueeze(1)
         gradients = summed / counts
@@ -141,6 +144,7 @@ class ScaleLanguageModel(nn.Module):
                 nn.init.zeros_(module.bias)
 
     def to_device(self, device):
+        device = torch.device(device)
         self.tokens.to(device)
         self.positions.to(device)
         self.blocks.to(device)
@@ -155,7 +159,11 @@ class ScaleLanguageModel(nn.Module):
             self.pkm.keys2 = nn.Parameter(self.pkm.keys2.to(device))
             self.pkm.output.to(device)
             self.pkm.gate.to(device)
-            self.pkm.values = nn.Parameter(self.pkm.values.cpu())
+            values_device = torch.device(getattr(self.cfg, "pkm_values_device", "cpu"))
+            if values_device.type == "cuda" and values_device.index is None and device.type == "cuda":
+                # "cuda" 不带卡号时跟随模型实际设备，避免 --device cuda:1 把值表留在 cuda:0
+                values_device = device
+            self.pkm.values = nn.Parameter(self.pkm.values.to(values_device))
             self.pkm.values.requires_grad_(False)
         if self.tp is not None and self.tp.log_gate is not None:
             self.tp.log_gate.to(device)
@@ -164,9 +172,14 @@ class ScaleLanguageModel(nn.Module):
     def collect_value_gradients(self):
         if self.pkm is None or self.pkm.last_selected is None or self.pkm.last_selected.grad is None:
             return
+        # 值表在哪个设备，梯度批次就留在哪个设备：值表驻留 GPU 时避免每步 H2D/D2H 往返
+        # （默认 CPU 值表时仍有 D2H，但每个 micro-batch 只有一次，不再进 autograd 图）。
+        # 不在这里转 fp32——SparseAdamW.step 已做 .float()，早转只会让 grad_accum
+        # 个批次的缓存占双份显存。
+        dev = self.pkm.values.device
         self.value_grad_batches.append((
-            self.pkm.last_selected_indices.reshape(-1).cpu(),
-            self.pkm.last_selected.grad.detach().cpu(),
+            self.pkm.last_selected_indices.reshape(-1).to(dev),
+            self.pkm.last_selected.grad.detach().to(dev),
         ))
 
     def apply_value_gradients(self, optimizer):

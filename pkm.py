@@ -33,6 +33,8 @@ class ProductKeyMemory(nn.Module):
         self.last_indices = None
         self.random_replace = False
         self.sparse_offload = sparse_offload
+        if sparse_offload:
+            self.values.requires_grad_(False)
         self.scale_mode = scale_mode
         self.last_selected = None
         self.last_selected_indices = None
@@ -57,12 +59,25 @@ class ProductKeyMemory(nn.Module):
             indices = torch.randint_like(indices, self.n_values)
         self.last_indices = indices.detach()
         if self.sparse_offload:
-            cpu_indices = indices.detach().cpu()
-            selected = self.values[cpu_indices].to(indices.device)
+            # sparse_offload 的真实语义是「值表不进 autograd，命中行梯度手动收集」，
+            # 值表驻留哪个设备由 self.values.device 决定（原实现写死 CPU，是为 20GB 卡
+            # 做的显存妥协，不是机制要求）。大显存机器上让值表随模型走。
+            sel_idx = indices.detach()
+            if self.values.device == sel_idx.device:
+                selected = self.values[sel_idx]
+            else:
+                # 值表与索引不同设备（值表在 CPU，或值表/模型分属两张卡）：先把索引
+                # 搬到值表所在设备取值，再把选中行搬回索引设备。
+                selected = self.values[sel_idx.to(self.values.device)].to(indices.device)
             if torch.is_grad_enabled():
+                # 下面把选中行当叶子接梯度；值表本身可训练时索引结果是带 grad_fn 的
+                # 非叶子，requires_grad_(True) 会直接报错，故提前给出明确原因。
+                # no_grad 推理路径不需要接梯度，不受此约束。
+                if self.values.requires_grad:
+                    raise RuntimeError("sparse_offload 要求 values.requires_grad=False")
                 selected.requires_grad_(True)
             self.last_selected = selected
-            self.last_selected_indices = cpu_indices
+            self.last_selected_indices = sel_idx
         elif self.values.device != indices.device:
             selected = self.values[indices.detach().cpu()].to(indices.device)
         else:

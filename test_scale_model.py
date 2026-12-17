@@ -25,6 +25,15 @@ class ScaleModelTests(unittest.TestCase):
         self.assertEqual(counts["value_parameters"], 64 * 32)
         self.assertEqual(counts["value_bytes_fp32"], 64 * 32 * 4)
 
+    def test_standalone_sparse_offload_captures_leaf_gradients(self):
+        from pkm import ProductKeyMemory
+        pkm = ProductKeyMemory(16, n_values=64, heads=2, top_k=4, d_query=8,
+                               value_dim=32, sparse_offload=True)
+        self.assertFalse(pkm.values.requires_grad)
+        pkm(torch.randn(2, 16)).sum().backward()
+        self.assertIsNotNone(pkm.last_selected.grad)
+        self.assertIsNone(pkm.values.grad)
+
     def test_dense_and_pkm_disable(self):
         cfg = ScaleConfig(vocab_size=101, d_model=16, layers=2, heads=2, max_seq_len=8,
                           n_values=64, pkm_layer=1, pkm_heads=2, top_k=4, d_query=8, pkm_dv=32)
